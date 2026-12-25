@@ -9,7 +9,12 @@ export const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD')
   .replace(/[̀-ͯ]/g, '').replace(/['’`]/g, '')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
-const SEASON_RES = [/\bseason (\d{1,2})\b/, /\b(\d{1,2})(?:st|nd|rd|th) season\b/, /\bs(\d{1,2})\b/]
+const SEASON_RES = [
+  /\bseason (\d{1,2})\b/,
+  /\b(\d{1,2})(?:st|nd|rd|th) season\b/,
+  /\bs(\d{1,2})\b/,
+  /第\s*(\d{1,2})\s*期/
+]
 
 // "frieren 2nd season" -> { base: "frieren", season: 2 }
 export const splitSeason = (n) => {
@@ -18,6 +23,114 @@ export const splitSeason = (n) => {
     if (m) return { base: n.replace(re, ' ').replace(/\s+/g, ' ').trim(), season: Number(m[1]) }
   }
   return { base: n, season: undefined }
+}
+
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+
+export function normalizeHash (value) {
+  const hash = String(value ?? '').trim()
+  if (/^[\da-f]{40}$/i.test(hash)) return hash.toLowerCase()
+  if (!/^[a-z2-7]{32}$/i.test(hash)) return ''
+
+  let bits = ''
+  for (const char of hash.toUpperCase()) bits += BASE32.indexOf(char).toString(2).padStart(5, '0')
+  let hex = ''
+  for (let i = 0; i < 160; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16)
+  return hex
+}
+
+export function magnetMatchesHash (magnet, hash) {
+  const normalizedHash = normalizeHash(hash)
+  if (!normalizedHash || typeof magnet !== 'string' || !magnet.startsWith('magnet:?')) return false
+  try {
+    const params = new URL(magnet).searchParams
+    return params.getAll('xt').some(value => {
+      const match = value.match(/^urn:btih:(.+)$/i)
+      return match && normalizeHash(match[1]) === normalizedHash
+    })
+  } catch {
+    return false
+  }
+}
+
+export function validDate (value) {
+  if (value == null || value === '') return new Date(0)
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export function nonNegativeNumber (value) {
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 0 ? Math.floor(number) : 0
+}
+
+export function languageMetadata (title) {
+  const text = String(title ?? '').normalize('NFKC').toLowerCase()
+  const has = (pattern) => pattern.test(text)
+  const spanish = has(/\b(?:spanish|español|espanol|latino|latam|castellano|spa|esp)\b/)
+  const english = has(/\b(?:english|eng)\b/)
+  const japanese = has(/\b(?:japanese|jpn|jap)\b/)
+  const multi = has(/\b(?:multi|multisub|multisubs|multiple)\b/)
+  const subtitleCue = has(/\b(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs)\b/)
+  const audioCue = has(/\b(?:dub|dubbed|audio|dual audio)\b/)
+  const sub_lang = []
+  const audio_lang = []
+  if (spanish && subtitleCue) sub_lang.push('es')
+  if (spanish && audioCue) audio_lang.push('es')
+  if (english && subtitleCue) sub_lang.push('en')
+  if (english && audioCue) audio_lang.push('en')
+  if (japanese && audioCue) audio_lang.push('ja')
+
+  return {
+    sub_lang,
+    audio_lang,
+    dual_audio: has(/\bdual[\s-]+audio\b|\bdual[\s-]+dub\b/),
+    language_verified: false,
+    language_source: spanish || english || japanese || multi ? 'title' : 'unknown',
+    language_hints: [
+      ...(spanish ? ['es'] : []),
+      ...(english ? ['en'] : []),
+      ...(japanese ? ['ja'] : []),
+      ...(multi ? ['multi'] : [])
+    ]
+  }
+}
+
+export async function fetchWithTimeout (url, options = {}, timeout = 10000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function extractRssItems (xml) {
+  if (typeof xml !== 'string' || !xml.trim()) return null
+  const document = xml
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, 'CDATA_TEXT')
+    .replace(/<\?[\s\S]*?\?>/g, '')
+    .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
+  const tokens = document.match(/<\/?[\w:.-]+(?:\s[^<>]*?)?\s*\/?>/g) || []
+  if (!tokens.length) return null
+  const stack = []
+  for (const token of tokens) {
+    const closing = /^<\//.test(token)
+    const selfClosing = /\/\s*>$/.test(token)
+    const name = token.match(/^<\/?([\w:.-]+)/)?.[1]
+    if (!name) return null
+    if (closing) {
+      if (stack.pop() !== name) return null
+    } else if (!selfClosing) {
+      stack.push(name)
+    }
+  }
+  if (stack.length) return null
+  const root = tokens[0].match(/^<([\w:.-]+)/)?.[1]
+  if (!['rss', 'rdf:RDF'].includes(root)) return null
+  return xml.match(/<item\b[\s\S]*?<\/item>/gi) || []
 }
 
 // Títulos conocidos del anime (Shiru + AniList), normalizados y sin duplicados.
@@ -37,7 +150,7 @@ export function buildKnown (options = {}) {
 
 // Lee el título de un release: nombre, temporada, episodio o rango.
 export function parseRelease (title) {
-  const t = String(title ?? '').replace(EXT, '').replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim()
+  const t = String(title ?? '').normalize('NFKC').replace(EXT, '').replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim()
 
   // Se quitan datos técnicos (resolución, códecs, hash, año) para no confundirlos con el episodio.
   const body = t
@@ -50,25 +163,39 @@ export function parseRelease (title) {
     .replace(/\b\d{1,2}\s?bit\b/gi, ' ')
     .replace(/\b\d\.\d\b/g, ' ')
 
-  let season, episode, range
-  let cut = body.length
-  const find = (re) => {
-    const m = body.match(re)
-    if (m && m.index < cut) cut = m.index
-    return m
-  }
+  const patterns = [
+    { type: 'range', re: /(?<![\d.])(\d{1,4})\s*(?:-|~)\s*(\d{1,4})(?![\d.])/ },
+    { type: 'seasonEpisode', re: /\bS(\d{1,2})\s?E(\d{1,4})(?:v\d)?\b/i },
+    { type: 'seasonEpisode', re: /\b(\d{1,2})x(\d{1,3})\b/i },
+    { type: 'episode', re: /第\s*(\d{1,4})\s*(?:話|集|回)/ },
+    { type: 'trailingEpisode', re: /(?:^|\s)(?:season\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)\s+season|第\s*\d{1,2}\s*期)\s+(\d{1,4})$/i },
+    { type: 'episode', re: /\b(?:episode|ep)\.?\s?(\d{1,4})(?:v\d)?\b|\bE(\d{1,4})(?:v\d)?\b/i },
+    { type: 'episode', re: /(?:^|\s)-\s(\d{1,4})(?:v\d)?(?=\s|$|\[|\()/ }
+  ]
+  const matches = patterns.flatMap(pattern => {
+    const match = body.match(pattern.re)
+    if (pattern.type === 'range' && match && Number(match[2]) <= Number(match[1])) return []
+    return match ? [{ ...pattern, match }] : []
+  }).sort((a, b) => a.match.index - b.match.index)
 
-  let m
-  if ((m = find(/(?<![\d.])(\d{1,4})(?:-|~)(\d{1,4})(?![\d.])/)) && Number(m[2]) > Number(m[1])) {
-    range = [Number(m[1]), Number(m[2])]
-  } else if ((m = find(/\bS(\d{1,2})\s?E(\d{1,4})(?:v\d)?\b/i))) {
-    season = Number(m[1]); episode = Number(m[2])
-  } else if ((m = find(/\b(\d{1,2})x(\d{1,3})\b/i))) {
-    season = Number(m[1]); episode = Number(m[2])
-  } else if ((m = find(/\b(?:episode|ep)\.?\s?(\d{1,4})(?:v\d)?\b|\bE(\d{1,4})(?:v\d)?\b/i))) {
-    episode = Number(m[1] ?? m[2])
-  } else if ((m = find(/(?:^|\s)-\s(\d{1,4})(?:v\d)?(?=\s|$|\[|\()/))) {
-    episode = Number(m[1])
+  let season, episode, range
+  const found = matches[0]
+  let cut = body.length
+  if (found) {
+    const { match, type } = found
+    cut = type === 'trailingEpisode'
+      ? match.index + match[0].lastIndexOf(match[1])
+      : match.index
+    if (type === 'range' && Number(match[2]) > Number(match[1])) {
+      range = [Number(match[1]), Number(match[2])]
+    } else if (type === 'seasonEpisode') {
+      season = Number(match[1])
+      episode = Number(match[2])
+    } else if (type === 'trailingEpisode') {
+      episode = Number(match[1])
+    } else {
+      episode = Number(match[1] ?? match[2])
+    }
   }
 
   // Nombre = texto antes del episodio y antes del primer corchete o paréntesis.
@@ -81,7 +208,7 @@ export function parseRelease (title) {
     season: season ?? names.find(n => n.season !== undefined)?.season,
     episode,
     range,
-    batch: /\b(batch|complete|completa|collection)\b/i.test(t)
+    batch: /\b(batch|complete|completa|collection)\b|全集|全\d{1,4}話/i.test(t)
   }
 }
 

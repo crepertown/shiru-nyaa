@@ -2,27 +2,27 @@
   {
     "id": "nyaa-rss-personal",
     "name": "Nyaa (RSS)",
-    "version": "0.0.5",
-    "main": "sources/nyaa.js",
+    "version": "0.0.6",
+    "main": "sources/nyaa",
     "update": "gh:crepertown/shiru-nyaa",
     "type": "torrent",
     "speed": "fast",
     "accuracy": "medium",
     "unregulated": true,
     "nsfw": false,
-    "description": "Busca en el feed RSS de nyaa.si y solo muestra el anime, la temporada y el episodio exactos que pide Shiru."
+    "description": "Busca en el RSS público de Nyaa y filtra títulos, temporadas y episodios mediante sus nombres."
   },
   {
     "id": "tokyotosho-rss-personal",
-    "name": "Tokyo Toshokan (RSS)",
-    "version": "0.0.2",
-    "main": "sources/tokyotosho.js",
+    "name": "Tokyo Toshokan",
+    "version": "0.0.3",
+    "main": "sources/tokyotosho",
     "update": "gh:crepertown/shiru-nyaa",
     "type": "torrent",
     "speed": "moderate",
     "accuracy": "medium",
     "unregulated": true,
     "nsfw": false,
-    "description": "Busca en el feed RSS de Tokyo Toshokan, que reúne releases de Nyaa, AniRena y otras fuentes, y solo muestra el anime, la temporada y el episodio exactos. No publica semillas."
+    "description": "Busca en el RSS público de Tokyo Toshokan. No publica semillas y filtra títulos, temporadas y episodios por nombre."
   }
 ]

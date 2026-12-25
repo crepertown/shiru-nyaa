@@ -1,5 +1,8 @@
 import AbstractSource from './abstract.js'
-import { acceptRelease, buildKnown, norm, parseRelease } from './match.js'
+import {
+  acceptRelease, buildKnown, extractRssItems, fetchWithTimeout, languageMetadata,
+  magnetMatchesHash, nonNegativeNumber, norm, normalizeHash, parseRelease, validDate
+} from './match.js'
 
 // Trackers añadidos al magnet generado a partir del infoHash.
 const TRACKERS = [
@@ -11,9 +14,19 @@ const TRACKERS = [
 
 const UNITS = { b: 1, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3, tib: 1024 ** 4 }
 
-const decode = (s) => s
-  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-  .replace(/&#0?39;/g, "'").replace(/&amp;/g, '&')
+const decode = (s) => s.replace(/&(#x[\da-f]+|#\d+|lt|gt|quot|apos|amp);/gi, (entity, value) => {
+  if (value === 'lt') return '<'
+  if (value === 'gt') return '>'
+  if (value === 'quot') return '"'
+  if (value === 'apos') return "'"
+  if (value === 'amp') return '&'
+  const code = value[1].toLowerCase() === 'x'
+    ? parseInt(value.slice(2), 16)
+    : parseInt(value.slice(1), 10)
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+    ? String.fromCodePoint(code)
+    : entity
+})
 
 // Extrae el contenido de una etiqueta del XML (sin DOMParser: en un Web Worker no existe).
 const tag = (xml, name) => {
@@ -24,7 +37,9 @@ const tag = (xml, name) => {
 
 const toBytes = (str) => {
   const m = str.match(/([\d.]+)\s*([KMGT]?i?B)/i)
-  return m ? Math.round(parseFloat(m[1]) * (UNITS[m[2].toLowerCase()] || 1)) : 0
+  if (!m) return 0
+  const value = Number(m[1]) * (UNITS[m[2].toLowerCase()] || 1)
+  return Number.isFinite(value) && value >= 0 ? Math.round(value) : 0
 }
 
 // Quita caracteres que rompen la sintaxis de búsqueda de Nyaa.
@@ -34,9 +49,9 @@ export default new class Nyaa extends AbstractSource {
   url = 'https://nyaa.si'
   category = '1_0' // Todo el anime. ('1_2' = solo inglés, '1_3' = otros idiomas, '1_4' = raws)
 
-  // Palabras que indican subtítulos en español o varios idiomas: esos resultados salen primero.
+  // Indicadores nominales de español usados para priorizar, no verificación del contenido.
   // Déjalo vacío ([]) para desactivar el orden por idioma.
-  languages = ['spanish', 'spa', 'esp', 'latino', 'castellano', 'multi', 'multisub', 'multisubs', 'multiple']
+  languages = ['spanish', 'spa', 'esp', 'latino', 'latam', 'castellano', 'español']
 
   // true: una secuela sin marcador de temporada solo se acepta con numeración absoluta.
   // false: más resultados, pero pueden colarse episodios de otra temporada.
@@ -47,8 +62,8 @@ export default new class Nyaa extends AbstractSource {
   _langWords () { return this.languages.map(clean).filter(Boolean) }
 
   _isLang (title) {
-    const w = this._langWords()
-    return w.length ? new RegExp(`\\b(${w.join('|')})\\b`, 'i').test(title) : false
+    const metadata = languageMetadata(title)
+    return metadata.language_hints.includes('es')
   }
 
   // Títulos para la búsqueda: sin duplicados y sin los muy cortos (traen resultados de otros animes).
@@ -56,7 +71,7 @@ export default new class Nyaa extends AbstractSource {
     const t = media?.title || {}
     const seen = new Set()
     const out = []
-    for (const raw of [...titles, t.romaji, t.english, ...(media?.synonyms || [])]) {
+    for (const raw of [...titles, t.romaji, t.english, t.native, ...(media?.synonyms || [])]) {
       const c = clean(raw)
       const n = norm(c)
       if (n.length < 4 || seen.has(n)) continue
@@ -71,32 +86,43 @@ export default new class Nyaa extends AbstractSource {
   }
 
   async _search (query) {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${this.url}/?page=rss&q=${encodeURIComponent(query)}&c=${this.category}&f=0&s=seeders&o=desc`
     )
-    if (!res?.ok) return []
+    if (!res.ok) {
+      console.warn(`[Nyaa] RSS request failed with HTTP ${res.status}`)
+      return []
+    }
 
     const xml = await res.text()
-    const items = xml.match(/<item>[\s\S]*?<\/item>/g) || []
+    const items = extractRssItems(xml)
+    if (!items) {
+      console.warn('[Nyaa] RSS response was empty or invalid XML')
+      return []
+    }
     const trackers = TRACKERS.map(t => `&tr=${encodeURIComponent(t)}`).join('')
 
     return items.map(item => {
       const title = tag(item, 'title')
-      const hash = tag(item, 'nyaa:infoHash').toLowerCase()
+      const hash = normalizeHash(tag(item, 'nyaa:infoHash'))
+      const date = validDate(tag(item, 'pubDate'))
+      if (!hash || !title || !date) return null
+      const link = `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}${trackers}`
+      if (!magnetMatchesHash(link, hash)) return null
       return {
         title,
-        link: `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}${trackers}`,
+        link,
         id: Number((tag(item, 'guid').match(/view\/(\d+)/) || [])[1]) || undefined,
-        seeders: Number(tag(item, 'nyaa:seeders')) || 0,
-        leechers: Number(tag(item, 'nyaa:leechers')) || 0,
-        downloads: Number(tag(item, 'nyaa:downloads')) || 0,
+        seeders: nonNegativeNumber(tag(item, 'nyaa:seeders')),
+        leechers: nonNegativeNumber(tag(item, 'nyaa:leechers')),
+        downloads: nonNegativeNumber(tag(item, 'nyaa:downloads')),
         accuracy: 'medium',
         hash,
         size: toBytes(tag(item, 'nyaa:size')),
-        date: new Date(tag(item, 'pubDate')),
+        date,
         raw: tag(item, 'nyaa:categoryId') === '1_4'
       }
-    }).filter(r => r.hash)
+    }).filter(Boolean)
   }
 
   // Busca, comprueba cada título (anime, temporada, episodio) y ordena.
@@ -119,10 +145,16 @@ export default new class Nyaa extends AbstractSource {
       if (mode === 'batch' && !ep) queries.push([q, batchWords, r, excl])
 
       const lists = await Promise.all(
-        queries.map(parts => this._search(parts.filter(Boolean).join(' ')).catch(() => []))
+        queries.map(parts => this._search(parts.filter(Boolean).join(' ')).catch(error => {
+          console.warn('[Nyaa] Search request failed', error)
+          return []
+        }))
       )
       const unique = new Map()
-      for (const x of lists.flat()) if (!unique.has(x.hash)) unique.set(x.hash, x)
+      for (const x of lists.flat()) {
+        const hash = normalizeHash(x.hash)
+        if (hash && !unique.has(hash)) unique.set(hash, { ...x, hash })
+      }
 
       const valid = [...unique.values()].filter(x =>
         acceptRelease(parseRelease(x.title), options, mode, known, this.strictSeasons))
@@ -134,7 +166,11 @@ export default new class Nyaa extends AbstractSource {
         .sort((a, b) => (b.es - a.es) || (a.x.raw - b.x.raw) || (b.res - a.res) || (b.x.seeders - a.x.seeders))
         .map(({ x, es }) => {
           const { raw, ...result } = x
-          return { ...result, type: mode === 'batch' ? 'batch' : (es ? 'best' : 'alt') }
+          return {
+            ...result,
+            ...languageMetadata(x.title),
+            type: mode === 'batch' ? 'batch' : (es ? 'best' : 'alt')
+          }
         })
     }
     return []
@@ -157,8 +193,9 @@ export default new class Nyaa extends AbstractSource {
 
   async validate () {
     try {
-      return (await fetch(`${this.url}/?page=rss&q=test&c=${this.category}`))?.ok === true
-    } catch {
+      return (await fetchWithTimeout(`${this.url}/?page=rss&q=test&c=${this.category}`)).ok
+    } catch (error) {
+      console.warn('[Nyaa] Validation request failed', error)
       return false
     }
   }
