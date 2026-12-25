@@ -1,11 +1,8 @@
-// Clase base mínima para que nyaa.js funcione por sí sola.
-// Es un reemplazo sencillo: si Shiru se queja de esta clase, sustitúyela por el
-// abstract.js original de la extensión de referencia (gh:RockinChaos/Shiru/extensions).
 export default class AbstractSource {
   url = ''
 
-  async single () { return [] }
-  async batch () { return [] }
-  async movie () { return [] }
-  async validate () { return true }
+  async single () { throw new Error('Source does not implement method #single()') }
+  async batch () { throw new Error('Source does not implement method #batch()') }
+  async movie () { throw new Error('Source does not implement method #movie()') }
+  async validate () { throw new Error('Source does not implement method #validate()') }
 }
