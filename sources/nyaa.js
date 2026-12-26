@@ -1,4 +1,5 @@
 import AbstractSource from './abstract.js'
+import { assertTorrentQuery, isTorrentResult } from './contract.js'
 import { acceptRelease, buildKnown, norm, parseRelease } from './match.js'
 
 // Trackers añadidos al magnet generado a partir del infoHash.
@@ -38,10 +39,6 @@ export default new class Nyaa extends AbstractSource {
   // Déjalo vacío ([]) para desactivar el orden por idioma.
   languages = ['spanish', 'spa', 'esp', 'latino', 'castellano', 'multi', 'multisub', 'multisubs', 'multiple']
 
-  // true: una secuela sin marcador de temporada solo se acepta con numeración absoluta.
-  // false: más resultados, pero pueden colarse episodios de otra temporada.
-  strictSeasons = true
-
   maxTitles = 4 // títulos distintos usados en la búsqueda
 
   _langWords () { return this.languages.map(clean).filter(Boolean) }
@@ -52,11 +49,10 @@ export default new class Nyaa extends AbstractSource {
   }
 
   // Títulos para la búsqueda: sin duplicados y sin los muy cortos (traen resultados de otros animes).
-  _queryTitles ({ titles = [], media } = {}) {
-    const t = media?.title || {}
+  _queryTitles ({ titles = [] } = {}) {
     const seen = new Set()
     const out = []
-    for (const raw of [...titles, t.romaji, t.english, ...(media?.synonyms || [])]) {
+    for (const raw of titles) {
       const c = clean(raw)
       const n = norm(c)
       if (n.length < 4 || seen.has(n)) continue
@@ -101,6 +97,7 @@ export default new class Nyaa extends AbstractSource {
 
   // Busca, comprueba cada título (anime, temporada, episodio) y ordena.
   async _find (options, mode, ep) {
+    assertTorrentQuery(options)
     const titles = this._queryTitles(options)
     if (!titles.length) return []
     const known = buildKnown(options)
@@ -125,7 +122,7 @@ export default new class Nyaa extends AbstractSource {
       for (const x of lists.flat()) if (!unique.has(x.hash)) unique.set(x.hash, x)
 
       const valid = [...unique.values()].filter(x =>
-        acceptRelease(parseRelease(x.title), options, mode, known, this.strictSeasons))
+        acceptRelease(parseRelease(x.title), options, mode, known))
       if (!valid.length) continue
 
       return valid
@@ -136,11 +133,13 @@ export default new class Nyaa extends AbstractSource {
           const { raw, ...result } = x
           return { ...result, type: mode === 'batch' ? 'batch' : (es ? 'best' : 'alt') }
         })
+        .filter(isTorrentResult)
     }
     return []
   }
 
   async single (options) {
+    assertTorrentQuery(options)
     // El episodio se rellena a 2 cifras, o a tantas como tenga la serie (p. ej. 3 para 100+ episodios).
     const width = Math.max(2, String(options.episodeCount || '').length)
     const ep = options.episode != null ? String(options.episode).padStart(width, '0') : ''
