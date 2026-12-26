@@ -1,4 +1,5 @@
 import AbstractSource from './abstract.js'
+import { assertTorrentQuery, isTorrentResult } from './contract.js'
 import { acceptRelease, buildKnown, norm, parseRelease } from './match.js'
 
 const UNITS = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 }
@@ -45,9 +46,6 @@ export default new class TokyoToshokan extends AbstractSource {
   // Déjalo vacío ([]) para desactivar el orden por idioma.
   languages = ['spanish', 'spa', 'esp', 'latino', 'castellano', 'multi', 'multisub', 'multisubs', 'multiple']
 
-  // true: una secuela sin marcador de temporada solo se acepta con numeración absoluta.
-  strictSeasons = true
-
   maxTitles = 4 // una petición por título
 
   _isLang (title) {
@@ -56,11 +54,10 @@ export default new class TokyoToshokan extends AbstractSource {
   }
 
   // Títulos para la búsqueda: sin duplicados y sin los muy cortos.
-  _queryTitles ({ titles = [], media } = {}) {
-    const t = media?.title || {}
+  _queryTitles ({ titles = [] } = {}) {
     const seen = new Set()
     const out = []
-    for (const raw of [...titles, t.romaji, t.english, ...(media?.synonyms || [])]) {
+    for (const raw of titles) {
       const c = clean(raw)
       const n = norm(c)
       if (n.length < 4 || seen.has(n)) continue
@@ -98,6 +95,7 @@ export default new class TokyoToshokan extends AbstractSource {
 
   // Busca por cada título, comprueba anime, temporada y episodio, y ordena.
   async _find (options, mode, ep) {
+    assertTorrentQuery(options)
     const titles = this._queryTitles(options)
     if (!titles.length) return []
     const known = buildKnown(options)
@@ -110,7 +108,7 @@ export default new class TokyoToshokan extends AbstractSource {
     for (const r of lists.flat()) if (!unique.has(r.hash)) unique.set(r.hash, r)
 
     return [...unique.values()]
-      .filter(r => acceptRelease(parseRelease(r.title), options, mode, known, this.strictSeasons))
+      .filter(r => acceptRelease(parseRelease(r.title), options, mode, known))
       .map((r, i) => ({ r, i, es: this._isLang(r.title), res: !!res && r.title.includes(res) }))
       // idioma, luego resolución pedida, luego el orden del feed (más recientes primero)
       .sort((a, b) => (b.es - a.es) || (b.res - a.res) || (a.i - b.i))
@@ -118,9 +116,11 @@ export default new class TokyoToshokan extends AbstractSource {
         const { category, ...result } = r
         return { ...result, type: mode === 'batch' ? 'batch' : (es ? 'best' : 'alt') }
       })
+      .filter(isTorrentResult)
   }
 
   async single (options) {
+    assertTorrentQuery(options)
     const width = Math.max(2, String(options.episodeCount || '').length)
     const ep = options.episode != null ? String(options.episode).padStart(width, '0') : ''
     return this._find(options, 'single', ep)

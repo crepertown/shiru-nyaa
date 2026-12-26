@@ -22,8 +22,7 @@ export const splitSeason = (n) => {
 
 // Títulos conocidos del anime (Shiru + AniList), normalizados y sin duplicados.
 export function buildKnown (options = {}) {
-  const t = options.media?.title || {}
-  const raw = [...(options.titles || []), t.romaji, t.english, t.native, ...(options.media?.synonyms || [])]
+  const raw = options?.titles || []
   const seen = new Set()
   const out = []
   for (const r of raw) {
@@ -87,12 +86,9 @@ export function parseRelease (title) {
 
 // ¿Este release es exactamente lo que se pidió?
 //   mode: 'single' | 'batch' | 'movie'
-//   strict: si es true, sin marcador de temporada en una secuela solo se acepta numeración absoluta.
-export function acceptRelease (rel, options, mode, known = buildKnown(options), strict = true) {
+export function acceptRelease (rel, options, mode, known = buildKnown(options)) {
   const num = (v) => Number.isFinite(v)
-  const abs = options.absoluteEpisode
-  const wanted = [options.episode, abs].filter(num)
-  const oneShot = options.media?.episodes === 1 || options.episodeCount === 1 || options.media?.format === 'MOVIE'
+  const wanted = [options.episode].filter(num)
 
   // Candidatos de lectura. Si el título no marca el episodio ("One Piece 1180"), también se
   // prueba el número final como episodio, solo si tiene 2 o más cifras (un "2" suelto
@@ -109,39 +105,28 @@ export function acceptRelease (rel, options, mode, known = buildKnown(options), 
       const exact = n.full === k.full
       if (!exact && n.base !== k.base) continue // otro anime (p. ej. "One Piece Heroines")
 
-      const ks = k.season ?? options.season ?? 1 // temporada que se busca
+      const ks = k.season
       const rs = rel.season // temporada que dice el release
-      if (rs === 0 && options.season !== 0) continue // especiales
-      if (rs !== undefined && rs !== ks && !(exact && rel.season === n.season)) continue // otra temporada
-
-      // Secuela sin marcador de temporada: solo se puede verificar con numeración absoluta.
-      const needsAbs = strict && !exact && rs === undefined && ks > 1
+      if (rs === 0 && ks !== 0) continue // especiales
+      if (rs !== undefined && ks !== undefined && rs !== ks) continue // otra temporada
 
       if (mode === 'movie') {
-        if (rel.range || (episode != null && !oneShot)) continue
+        if (rel.range) continue
         return true
       }
 
       if (mode === 'batch') {
         if (episode != null) continue
         if (rel.range) {
-          const check = needsAbs ? [abs].filter(num) : wanted
-          if (check.length && !check.some(w => w >= rel.range[0] && w <= rel.range[1])) continue
-        } else if (needsAbs) continue
+          if (wanted.length && !wanted.some(w => w >= rel.range[0] && w <= rel.range[1])) continue
+        }
         return true
       }
 
       // single
       if (rel.range) continue
-      if (episode == null) {
-        if (!oneShot) continue
-        return true
-      }
-      let ok
-      if (needsAbs) ok = num(abs) && abs !== options.episode && episode === abs
-      else if (rs !== undefined) ok = episode === options.episode || (ks === 1 && episode === abs)
-      else ok = wanted.includes(episode)
-      if (ok) return true
+      if (episode == null) continue
+      if (wanted.includes(episode)) return true
     }
   }
   return false

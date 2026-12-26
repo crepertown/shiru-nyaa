@@ -14,7 +14,7 @@
   },
   {
     "id": "tokyotosho-rss-personal",
-    "name": "Tokyo Toshokan (RSS)",
+    "name": "Tokyo Toshokan",
     "version": "0.0.2",
     "main": "sources/tokyotosho.js",
     "update": "gh:crepertown/shiru-nyaa",
