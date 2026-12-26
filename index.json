@@ -25,4 +25,19 @@
     "nsfw": false,
     "description": "Busca en el feed RSS de Tokyo Toshokan, que reúne releases de Nyaa, AniRena y otras fuentes, y solo muestra el anime, la temporada y el episodio exactos. No publica semillas."
   }
+  {
+    "id": "okabe-rss-personal",
+    "name": "Okabe (Sukebei RSS)",
+    "version": "0.0.1",
+    "main": "sources/okabe.js",
+    "update": "gh:crepertown/shiru-nyaa",
+    "type": "torrent",
+    "speed": "fast",
+    "accuracy": "medium",
+    "unregulated": true,
+    "nsfw": true,
+    "description": "RSS de Sukebei priorizando 1080p/FHD e idiomas multi, inglés o español (con respaldo sin subtítulos)."
+  }
+
 ]
+
