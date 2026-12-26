@@ -9,7 +9,7 @@
     "speed": "fast",
     "accuracy": "medium",
     "unregulated": true,
-    "nsfw": false,
+    "nsfw": true,
     "description": "Busca releases recientes en el feed RSS global de Nyaa y filtra el anime, la temporada y el episodio exactos que pide Shiru."
   },
   {
@@ -22,7 +22,7 @@
     "speed": "moderate",
     "accuracy": "medium",
     "unregulated": true,
-    "nsfw": false,
+    "nsfw": true,
     "description": "Busca en el feed RSS de Tokyo Toshokan, que reúne releases de Nyaa, AniRena y otras fuentes, y solo muestra el anime, la temporada y el episodio exactos. No publica semillas."
   },
   {
@@ -38,6 +38,5 @@
     "nsfw": true,
     "description": "RSS de Sukebei priorizando 1080p/FHD e idiomas multi, inglés o español (con respaldo sin subtítulos)."
   }
-
 ]
 
