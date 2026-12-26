@@ -1,20 +1,7 @@
 [
   {
-    "id": "nyaa-rss-personal",
-    "name": "Nyaa (RSS)",
-    "version": "0.0.5",
-    "main": "sources/nyaa.js",
-    "update": "gh:crepertown/shiru-nyaa",
-    "type": "torrent",
-    "speed": "fast",
-    "accuracy": "medium",
-    "unregulated": true,
-    "nsfw": false,
-    "description": "Busca en el feed RSS de nyaa.si y solo muestra el anime, la temporada y el episodio exactos que pide Shiru."
-  },
-  {
     "id": "nyaa-latest-rss-personal",
-    "name": "Nyaa (RSS reciente)",
+    "name": "Nyaa reciente",
     "version": "0.0.1",
     "main": "sources/nyaa-latest.js",
     "update": "gh:crepertown/shiru-nyaa",
