@@ -13,6 +13,19 @@
     "description": "Busca en el feed RSS de nyaa.si y solo muestra el anime, la temporada y el episodio exactos que pide Shiru."
   },
   {
+    "id": "nyaa-latest-rss-personal",
+    "name": "Nyaa (RSS reciente)",
+    "version": "0.0.1",
+    "main": "sources/nyaa-latest.js",
+    "update": "gh:crepertown/shiru-nyaa",
+    "type": "torrent",
+    "speed": "fast",
+    "accuracy": "medium",
+    "unregulated": true,
+    "nsfw": false,
+    "description": "Busca releases recientes en el feed RSS global de Nyaa y filtra el anime, la temporada y el episodio exactos que pide Shiru."
+  },
+  {
     "id": "tokyotosho-rss-personal",
     "name": "Tokyo Toshokan",
     "version": "0.0.2",
