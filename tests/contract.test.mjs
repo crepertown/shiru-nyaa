@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
-import nyaa from '../sources/nyaa.js'
+import nyaaLatest from '../sources/nyaa-latest.js'
 import tokyotosho from '../sources/tokyotosho.js'
 import { assertTorrentQuery, isTorrentResult } from '../sources/contract.js'
 import { acceptRelease, buildKnown, parseRelease } from '../sources/match.js'
@@ -88,7 +88,7 @@ test('both providers return only Shiru TorrentResult objects for a contract quer
     text: async () => String(url).includes('nyaa.si') ? nyaaFeed : tokyoFeed
   })
 
-  for (const source of [nyaa, tokyotosho]) {
+  for (const source of [nyaaLatest, tokyotosho]) {
     const results = await source.single(query)
     assert.equal(results.length, 1)
     assert.equal(results.every(isTorrentResult), true)
@@ -98,6 +98,6 @@ test('both providers return only Shiru TorrentResult objects for a contract quer
 test('manifest names fit Shiru limits without changing extension identifiers', async () => {
   const manifest = JSON.parse(await readFile(new URL('../index.json', import.meta.url), 'utf8'))
 
-  assert.deepEqual(manifest.map(source => source.id), ['nyaa-rss-personal', 'tokyotosho-rss-personal'])
+  assert.deepEqual(manifest.map(source => source.id), ['nyaa-latest-rss-personal', 'tokyotosho-rss-personal'])
   assert.ok(manifest.every(source => source.name.length <= 16))
 })

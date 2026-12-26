@@ -1,4 +1,5 @@
 import AbstractSource from './abstract.js'
+import { assertTorrentQuery, isTorrentResult } from './contract.js'
 import { acceptRelease, buildKnown, parseRelease } from './match.js'
 
 const TRACKERS = [
@@ -63,6 +64,7 @@ export default new class NyaaLatest extends AbstractSource {
   }
 
   async _find (options, mode) {
+    assertTorrentQuery(options)
     const known = buildKnown(options)
     if (!known.length) return []
 
@@ -82,6 +84,7 @@ export default new class NyaaLatest extends AbstractSource {
         const { raw, anime, ...result } = r
         return { ...result, type: mode === 'batch' ? 'batch' : (es ? 'best' : 'alt') }
       })
+      .filter(isTorrentResult)
   }
 
   async single (options) {
