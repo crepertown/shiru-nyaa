@@ -24,7 +24,7 @@
     "unregulated": true,
     "nsfw": false,
     "description": "Busca en el feed RSS de Tokyo Toshokan, que reúne releases de Nyaa, AniRena y otras fuentes, y solo muestra el anime, la temporada y el episodio exactos. No publica semillas."
-  }
+  },
   {
     "id": "okabe-rss-personal",
     "name": "Okabe (Sukebei RSS)",
