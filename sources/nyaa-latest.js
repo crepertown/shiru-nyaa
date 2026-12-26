@@ -27,7 +27,7 @@ const toBytes = (str) => {
 }
 
 export default new class NyaaLatest extends AbstractSource {
-  url = 'https://nyaa.si/?page=rss'
+  url = 'https://sukebei.nyaa.si/?page=rss'
   strictSeasons = true
 
   _isLang (title) {
