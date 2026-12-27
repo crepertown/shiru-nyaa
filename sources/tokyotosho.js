@@ -1,5 +1,5 @@
 import AbstractSource from './abstract.js'
-import { assertTorrentQuery, isTorrentResult } from './contract.js'
+import { isTorrentResult } from './contract.js'
 import { acceptRelease, buildKnown, norm, parseRelease } from './match.js'
 
 const UNITS = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 }
@@ -95,7 +95,6 @@ export default new class TokyoToshokan extends AbstractSource {
 
   // Busca por cada título, comprueba anime, temporada y episodio, y ordena.
   async _find (options, mode, ep) {
-    assertTorrentQuery(options)
     const titles = this._queryTitles(options)
     if (!titles.length) return []
     const known = buildKnown(options)
@@ -120,7 +119,6 @@ export default new class TokyoToshokan extends AbstractSource {
   }
 
   async single (options) {
-    assertTorrentQuery(options)
     const width = Math.max(2, String(options.episodeCount || '').length)
     const ep = options.episode != null ? String(options.episode).padStart(width, '0') : ''
     return this._find(options, 'single', ep)
