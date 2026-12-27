@@ -27,7 +27,7 @@
   },
   {
     "id": "okabe-rss-personal",
-    "name": "Okabe (Sukebei RSS)",
+    "name": "Okabe Sukebei",
     "version": "0.0.1",
     "main": "sources/okabe.js",
     "update": "gh:crepertown/shiru-nyaa",
